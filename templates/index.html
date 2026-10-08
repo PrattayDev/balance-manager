@@ -130,6 +130,59 @@
         .btn-main:hover { background-color: #364457; transform: translateY(-1px); }
         .btn-main:active { transform: translateY(0); }
 
+        /* --- Paste bank SMS --- */
+        .sms-card {
+            background: var(--card); border: 1px solid var(--hairline); border-radius: var(--radius);
+            padding: 24px; margin-bottom: 16px; animation: fadeSlideUp 0.5s ease 0.03s both;
+            border-left: 4px solid var(--gold);
+        }
+        .sms-card h3 { margin: 0 0 6px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 17px; }
+        .sms-hint { color: var(--ink-soft); font-size: 13px; margin: 0 0 14px; line-height: 1.5; }
+        .sms-card textarea {
+            width: 100%; min-height: 110px; resize: vertical; padding: 12px 14px; font-size: 14px; line-height: 1.5;
+            border: 1.5px solid var(--hairline); border-radius: 8px; font-family: 'Inter', sans-serif;
+            background: var(--card); color: var(--ink); transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .sms-card textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(31,42,56,0.08); }
+        .sms-actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+        .sms-actions .btn-main { width: auto; padding: 11px 22px; font-size: 14px; }
+        .btn-ghost {
+            width: auto; padding: 11px 18px; font-size: 14px; font-weight: 600; cursor: pointer;
+            background: transparent; color: var(--ink); border: 1.5px solid var(--hairline); border-radius: 8px;
+        }
+        .btn-ghost:hover { border-color: var(--ink); }
+        .sms-actions button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .sms-msg { margin-top: 12px; font-size: 13px; color: var(--ink-soft); }
+        .sms-msg.error { color: var(--brick); }
+        .sms-msg.ok { color: var(--emerald); font-weight: 600; }
+        .sms-preview { margin-top: 18px; display: none; }
+        .sms-item {
+            display: grid; grid-template-columns: auto 1.1fr 1fr 1.2fr 1.6fr; gap: 10px; align-items: center;
+            padding: 12px; border: 1px solid var(--hairline); border-radius: 8px; margin-bottom: 10px;
+            background: var(--paper); animation: fadeSlideUp 0.3s ease both;
+        }
+        .sms-item.credit { border-left: 4px solid var(--emerald); }
+        .sms-item.debit { border-left: 4px solid var(--brick); }
+        .sms-item input, .sms-item select { padding: 9px 10px; font-size: 14px; }
+        .sms-item input[type=checkbox] { width: 18px; height: 18px; padding: 0; accent-color: var(--ink); }
+        .sms-item .sms-raw {
+            grid-column: 2 / -1; font-size: 12px; color: var(--ink-soft); line-height: 1.45;
+            overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+        }
+        .sms-flags { grid-column: 2 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+        .sms-flag {
+            font-size: 11px; font-weight: 600; border-radius: 999px; padding: 3px 9px;
+            background: var(--gold-soft); color: #7a5c1c;
+        }
+        .sms-flag.dup { background: var(--brick-soft); color: var(--brick); }
+        .sms-skipped { font-size: 12px; color: var(--ink-soft); margin: 4px 0 12px; }
+
+        @media (max-width: 700px) {
+            .sms-item { grid-template-columns: auto 1fr 1fr; }
+            .sms-item .sms-cat { grid-column: 2 / -1; }
+            .sms-item .sms-date { grid-column: 2 / -1; }
+        }
+
         /* --- Charts --- */
         .charts-container { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 32px; }
         .chart-card {
@@ -317,6 +370,25 @@
             <div class="stat-card expense" style="animation-delay: 0.1s;">
                 <div class="label">Expenses {% if selected_month != 'all' %}This Month{% endif %}</div>
                 <div class="value">{{ currency_symbol | default('৳') }}{{ "%.2f"|format(total_debit) }}</div>
+            </div>
+        </div>
+
+        <div class="sms-card">
+            <h3>Paste Bank SMS</h3>
+            <p class="sms-hint">Copy the SMS from your bank or bKash/Nagad and paste it here. It reads the amount, credit or debit, date and category, and shows you a preview before anything is saved. You can paste several messages at once, one after another.</p>
+            <textarea id="smsInput" placeholder="e.g. Your A/C XXXX1234 has been debited by BDT 1,500.00 on 07-Oct-26 at SHWAPNO. Avl Bal BDT 23,450.75"></textarea>
+            <div class="sms-actions">
+                <button type="button" id="smsReadBtn" class="btn-main">Read SMS</button>
+                <button type="button" id="smsPasteBtn" class="btn-ghost" style="display:none;">Paste from clipboard</button>
+            </div>
+            <div id="smsMsg" class="sms-msg"></div>
+            <div id="smsPreview" class="sms-preview">
+                <div id="smsSkipped" class="sms-skipped"></div>
+                <div id="smsItems"></div>
+                <div class="sms-actions">
+                    <button type="button" id="smsAddBtn" class="btn-main">Add selected</button>
+                    <button type="button" id="smsCancelBtn" class="btn-ghost">Cancel</button>
+                </div>
             </div>
         </div>
 
@@ -618,6 +690,164 @@
                         e.preventDefault();
                     }
                 });
+            });
+        })();
+
+        // --- Paste bank SMS -> preview -> add ---
+        (function() {
+            const input = document.getElementById('smsInput');
+            const readBtn = document.getElementById('smsReadBtn');
+            const pasteBtn = document.getElementById('smsPasteBtn');
+            const msg = document.getElementById('smsMsg');
+            const preview = document.getElementById('smsPreview');
+            const itemsBox = document.getElementById('smsItems');
+            const skippedBox = document.getElementById('smsSkipped');
+            const addBtn = document.getElementById('smsAddBtn');
+            const cancelBtn = document.getElementById('smsCancelBtn');
+            const symbol = {{ (currency_symbol | default('৳')) | tojson }};
+
+            function localToday() {
+                const d = new Date();
+                const pad = n => String(n).padStart(2, '0');
+                return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+            }
+            function setMsg(text, kind) {
+                msg.textContent = text || '';
+                msg.className = 'sms-msg' + (kind ? ' ' + kind : '');
+            }
+            function esc(s) {
+                const div = document.createElement('div');
+                div.textContent = s == null ? '' : String(s);
+                return div.innerHTML;
+            }
+
+            // Clipboard button only where the browser allows reading it (HTTPS + support)
+            if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) {
+                pasteBtn.style.display = '';
+                pasteBtn.addEventListener('click', async function() {
+                    try {
+                        const text = await navigator.clipboard.readText();
+                        if (text) {
+                            input.value = input.value.trim() ? input.value.trim() + '\n\n' + text : text;
+                            readBtn.click();
+                        }
+                    } catch (e) {
+                        setMsg('Clipboard access was blocked — long-press the box and paste instead.', 'error');
+                    }
+                });
+            }
+
+            function renderItems(items) {
+                itemsBox.innerHTML = '';
+                items.forEach(function(it, i) {
+                    const row = document.createElement('div');
+                    row.className = 'sms-item ' + (it.type === 'Credit' ? 'credit' : 'debit');
+                    row.style.animationDelay = (i * 0.04) + 's';
+                    const flags = [];
+                    if (it.possible_duplicate) flags.push('<span class="sms-flag dup">Looks already added</span>');
+                    if (!it.date_found) flags.push('<span class="sms-flag">No date in SMS — using today</span>');
+                    if (it.bank_balance != null) flags.push('<span class="sms-flag">Bank balance after: ' + esc(symbol) + Number(it.bank_balance).toFixed(2) + '</span>');
+                    row.innerHTML =
+                        '<input type="checkbox" class="sms-check" ' + (it.possible_duplicate ? '' : 'checked') + ' aria-label="Include">' +
+                        '<select class="sms-type"><option value="Credit">Credit</option><option value="Debit">Debit</option></select>' +
+                        '<input type="number" step="0.01" min="0.01" class="sms-amount" value="' + esc(it.amount) + '" aria-label="Amount">' +
+                        '<input type="date" class="sms-date" value="' + esc(it.date) + '" aria-label="Date">' +
+                        '<input type="text" class="sms-cat" maxlength="60" value="' + esc(it.category) + '" aria-label="Category">' +
+                        (flags.length ? '<div class="sms-flags">' + flags.join('') + '</div>' : '') +
+                        '<div class="sms-raw" title="' + esc(it.raw) + '">' + esc(it.raw) + '</div>';
+                    const typeSel = row.querySelector('.sms-type');
+                    typeSel.value = it.type;
+                    typeSel.addEventListener('change', function() {
+                        row.className = 'sms-item ' + (typeSel.value === 'Credit' ? 'credit' : 'debit');
+                    });
+                    itemsBox.appendChild(row);
+                });
+            }
+
+            readBtn.addEventListener('click', async function() {
+                const text = input.value.trim();
+                if (!text) { setMsg('Paste an SMS first.', 'error'); return; }
+                readBtn.disabled = true;
+                readBtn.textContent = 'Reading…';
+                setMsg('');
+                try {
+                    const res = await fetch('/sms/parse', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text: text, today: localToday() })
+                    });
+                    if (res.status === 401) { window.location = '/login'; return; }
+                    const data = await res.json();
+                    const items = data.items || [];
+                    const skipped = data.skipped || [];
+                    if (!items.length) {
+                        preview.style.display = 'none';
+                        setMsg("Couldn't find a transaction in that text. Make sure it includes the amount (e.g. BDT 500 / Tk 500) and words like debited, credited, received or payment.", 'error');
+                        return;
+                    }
+                    skippedBox.textContent = skipped.length
+                        ? skipped.length + ' message' + (skipped.length > 1 ? 's' : '') + ' skipped (OTP, promo, or no amount found).'
+                        : '';
+                    renderItems(items);
+                    preview.style.display = 'block';
+                    setMsg('Found ' + items.length + ' transaction' + (items.length > 1 ? 's' : '') + '. Check them, fix anything that looks off, then add.');
+                } catch (e) {
+                    setMsg("Couldn't reach the server. Check your connection and try again.", 'error');
+                } finally {
+                    readBtn.disabled = false;
+                    readBtn.textContent = 'Read SMS';
+                }
+            });
+
+            input.addEventListener('keydown', function(e) {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') readBtn.click();
+            });
+
+            cancelBtn.addEventListener('click', function() {
+                preview.style.display = 'none';
+                itemsBox.innerHTML = '';
+                setMsg('');
+            });
+
+            addBtn.addEventListener('click', async function() {
+                const rows = Array.from(itemsBox.querySelectorAll('.sms-item'));
+                const items = [];
+                for (const row of rows) {
+                    if (!row.querySelector('.sms-check').checked) continue;
+                    const amount = parseFloat(row.querySelector('.sms-amount').value);
+                    const date = row.querySelector('.sms-date').value;
+                    if (!(amount > 0) || !date) {
+                        setMsg('Every selected row needs an amount above 0 and a date.', 'error');
+                        return;
+                    }
+                    items.push({
+                        type: row.querySelector('.sms-type').value,
+                        amount: amount,
+                        date: date,
+                        category: row.querySelector('.sms-cat').value.trim() || 'Other'
+                    });
+                }
+                if (!items.length) { setMsg('Tick at least one transaction to add.', 'error'); return; }
+
+                addBtn.disabled = true;
+                addBtn.textContent = 'Adding…';
+                try {
+                    const res = await fetch('/sms/add', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ items: items })
+                    });
+                    if (res.status === 401) { window.location = '/login'; return; }
+                    const data = await res.json();
+                    if (!res.ok) { setMsg(data.error || 'Something went wrong.', 'error'); return; }
+                    setMsg('Added ' + data.added + ' transaction' + (data.added > 1 ? 's' : '') + '. Refreshing…', 'ok');
+                    setTimeout(function() { window.location.reload(); }, 600);
+                } catch (e) {
+                    setMsg("Couldn't reach the server. Check your connection and try again.", 'error');
+                } finally {
+                    addBtn.disabled = false;
+                    addBtn.textContent = 'Add selected';
+                }
             });
         })();
 
