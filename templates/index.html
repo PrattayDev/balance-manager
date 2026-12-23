@@ -59,6 +59,78 @@
         }
         .logout:hover { background-color: var(--brick); color: white; }
 
+        .reset-trigger {
+            width: auto; background-color: var(--card); color: var(--ink);
+            padding: 8px 14px; border-radius: 999px; font-weight: 600; font-size: 13px;
+            border: 1.5px solid var(--hairline); cursor: pointer;
+            transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+        }
+        .reset-trigger:hover {
+            border-color: var(--brick); color: var(--brick); background-color: var(--brick-soft);
+        }
+
+        /* --- Reset confirmation modal --- */
+        .modal-backdrop {
+            position: fixed; inset: 0; background: rgba(31, 42, 56, 0.48);
+            display: none; align-items: center; justify-content: center;
+            padding: 16px; z-index: 1000; backdrop-filter: blur(2px);
+        }
+        .modal-backdrop.open { display: flex; animation: fadeIn 0.18s ease both; }
+        .modal-card {
+            background: var(--card); border: 1px solid var(--hairline); border-radius: 12px;
+            width: 100%; max-width: 460px; padding: 26px 26px 22px;
+            box-shadow: 0 24px 60px rgba(31, 42, 56, 0.22);
+            animation: fadeSlideUp 0.22s ease both;
+        }
+        .modal-header {
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+            margin-bottom: 10px;
+        }
+        .modal-header h3 {
+            margin: 0; font-family: 'Fraunces', serif; font-weight: 600; font-size: 20px; color: var(--ink);
+        }
+        .modal-close {
+            width: 30px; height: 30px; padding: 0; border: none; background: transparent;
+            color: var(--ink-soft); font-size: 22px; line-height: 1; border-radius: 50%; cursor: pointer;
+            flex-shrink: 0;
+        }
+        .modal-close:hover { background: var(--paper); color: var(--ink); }
+        .modal-desc { font-size: 13px; color: var(--ink-soft); margin: 0 0 18px; line-height: 1.5; }
+        .reset-options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+        .reset-option {
+            display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px;
+            border: 1.5px solid var(--hairline); border-radius: 8px; cursor: pointer;
+            background: var(--card); transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .reset-option:hover { border-color: #c2c7b8; }
+        .reset-option.selected { border-color: var(--brick); background: var(--brick-soft); }
+        .reset-option input[type="radio"] {
+            width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--brick); flex-shrink: 0;
+        }
+        .reset-option-body { flex: 1; min-width: 0; }
+        .reset-option-title { font-size: 14px; font-weight: 600; color: var(--ink); display: block; }
+        .reset-option-sub { font-size: 12px; color: var(--ink-soft); margin-top: 3px; display: block; line-height: 1.4; }
+        .reset-month-select {
+            margin-top: 9px; padding: 8px 10px; font-size: 13px; border-radius: 6px;
+            border: 1.5px solid var(--hairline); background: var(--card); color: var(--ink); width: 100%;
+        }
+        .reset-confirm-check {
+            display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--ink);
+            margin: 14px 0 18px; cursor: pointer; user-select: none;
+        }
+        .reset-confirm-check input[type="checkbox"] {
+            width: 16px; height: 16px; margin: 0; accent-color: var(--brick); flex-shrink: 0;
+        }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+        .btn-danger {
+            width: auto; padding: 11px 18px; font-size: 14px; font-weight: 600; cursor: pointer;
+            background: var(--brick); color: #fff; border: none; border-radius: 8px;
+            transition: background-color 0.2s ease, opacity 0.2s ease;
+        }
+        .btn-danger:hover:not(:disabled) { background: #8c352f; }
+        .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
         .currency-form { display: flex; gap: 6px; align-items: center; margin: 0; }
         .currency-form select {
             padding: 8px 10px; font-size: 13px; width: auto; border-radius: 999px;
@@ -340,6 +412,7 @@
                     </select>
                     <button type="submit">Set</button>
                 </form>
+                <button type="button" id="openResetModal" class="reset-trigger">Reset</button>
                 <a href="/logout" class="logout">Logout</a>
             </div>
         </div>
@@ -477,6 +550,59 @@
                 </tr>
                 {% endfor %}
             </table>
+        </div>
+    </div>
+
+    <div id="resetModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle" aria-hidden="true">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="resetModalTitle">Reset Ledger</h3>
+                <button type="button" class="modal-close" id="closeResetModal" aria-label="Close">&times;</button>
+            </div>
+            {% if all_transactions_count == 0 %}
+            <p class="modal-desc">Your ledger is already empty — there are no transactions to reset.</p>
+            <div class="modal-actions">
+                <button type="button" class="btn-ghost" id="cancelResetBtn">Close</button>
+            </div>
+            {% else %}
+            <p class="modal-desc">Choose what you want to clear. Your account and currency settings will be kept.</p>
+            <form action="/reset" method="POST" id="resetForm">
+                <div class="reset-options">
+                    {% if month_options and month_options|length > 0 %}
+                    <label class="reset-option {% if selected_month != 'all' %}selected{% endif %}" id="optMonth">
+                        <input type="radio" name="scope" value="month" id="scopeMonth" {% if selected_month != 'all' %}checked{% endif %}>
+                        <span class="reset-option-body">
+                            <span class="reset-option-title">Reset a specific month</span>
+                            <span class="reset-option-sub">Delete transactions only from the chosen month.</span>
+                            <select name="month" id="resetMonthSelect" class="reset-month-select">
+                                {% for m in month_options %}
+                                <option value="{{ m.value }}" data-label="{{ m.label }}"
+                                    {% if selected_month == m.value or (selected_month == 'all' and loop.first) %}selected{% endif %}>
+                                    {{ m.label }} ({{ m.count }} transaction{% if m.count != 1 %}s{% endif %})
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </span>
+                    </label>
+                    {% endif %}
+                    <label class="reset-option {% if selected_month == 'all' or not month_options %}selected{% endif %}" id="optAll">
+                        <input type="radio" name="scope" value="all" id="scopeAll" {% if selected_month == 'all' or not month_options %}checked{% endif %}>
+                        <span class="reset-option-body">
+                            <span class="reset-option-title">Reset all transactions</span>
+                            <span class="reset-option-sub">Permanently delete all {{ all_transactions_count }} transaction{% if all_transactions_count != 1 %}s{% endif %} across every month and bring your balance to {{ currency_symbol | default('৳') }}0.00.</span>
+                        </span>
+                    </label>
+                </div>
+                <label class="reset-confirm-check">
+                    <input type="checkbox" id="resetConfirmCheck">
+                    <span>I understand this permanently deletes these transactions and cannot be undone.</span>
+                </label>
+                <div class="modal-actions">
+                    <button type="button" class="btn-ghost" id="cancelResetBtn">Cancel</button>
+                    <button type="submit" class="btn-danger" id="confirmResetBtn" disabled>Reset</button>
+                </div>
+            </form>
+            {% endif %}
         </div>
     </div>
 
@@ -849,6 +975,86 @@
                     addBtn.textContent = 'Add selected';
                 }
             });
+        })();
+
+        // --- Reset ledger modal ---
+        (function() {
+            const openBtn = document.getElementById('openResetModal');
+            const modal = document.getElementById('resetModal');
+            const closeBtn = document.getElementById('closeResetModal');
+            const cancelBtn = document.getElementById('cancelResetBtn');
+            const scopeMonth = document.getElementById('scopeMonth');
+            const scopeAll = document.getElementById('scopeAll');
+            const optMonth = document.getElementById('optMonth');
+            const optAll = document.getElementById('optAll');
+            const monthSelect = document.getElementById('resetMonthSelect');
+            const confirmCheck = document.getElementById('resetConfirmCheck');
+            const confirmBtn = document.getElementById('confirmResetBtn');
+
+            if (!openBtn || !modal) return;
+
+            function syncUI() {
+                if (!scopeAll || !confirmBtn || !confirmCheck) return;
+                const isMonth = scopeMonth && scopeMonth.checked;
+                if (optMonth) optMonth.classList.toggle('selected', Boolean(isMonth));
+                if (optAll) optAll.classList.toggle('selected', !isMonth);
+
+                if (isMonth && monthSelect) {
+                    const selectedOpt = monthSelect.options[monthSelect.selectedIndex];
+                    const label = (selectedOpt && selectedOpt.dataset.label) || monthSelect.value;
+                    confirmBtn.textContent = 'Reset ' + label;
+                } else {
+                    confirmBtn.textContent = 'Reset All Transactions';
+                }
+                confirmBtn.disabled = !confirmCheck.checked;
+            }
+
+            function openModal() {
+                if (confirmCheck) confirmCheck.checked = false;
+                syncUI();
+                modal.classList.add('open');
+                modal.setAttribute('aria-hidden', 'false');
+            }
+
+            function closeModal() {
+                modal.classList.remove('open');
+                modal.setAttribute('aria-hidden', 'true');
+            }
+
+            openBtn.addEventListener('click', openModal);
+            if (closeBtn) closeBtn.addEventListener('click', closeModal);
+            if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+            modal.addEventListener('click', function(e) {
+                if (e.target === modal) closeModal();
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+            });
+
+            if (scopeMonth) scopeMonth.addEventListener('change', function() {
+                if (confirmCheck) confirmCheck.checked = false;
+                syncUI();
+            });
+            if (scopeAll) scopeAll.addEventListener('change', function() {
+                if (confirmCheck) confirmCheck.checked = false;
+                syncUI();
+            });
+            if (monthSelect) {
+                monthSelect.addEventListener('focus', function() {
+                    if (scopeMonth && !scopeMonth.checked) {
+                        scopeMonth.checked = true;
+                        if (confirmCheck) confirmCheck.checked = false;
+                        syncUI();
+                    }
+                });
+                monthSelect.addEventListener('change', function() {
+                    if (scopeMonth) scopeMonth.checked = true;
+                    if (confirmCheck) confirmCheck.checked = false;
+                    syncUI();
+                });
+            }
+            if (confirmCheck) confirmCheck.addEventListener('change', syncUI);
+            syncUI();
         })();
 
         // --- AI Insights button ---

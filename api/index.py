@@ -179,7 +179,16 @@ def index():
         except Exception:
             return key
 
-    month_options = [{'value': m, 'label': month_label(m)} for m in available_months]
+    month_counts = {}
+    for row in enriched:
+        mk = (row['date'] or '')[:7]
+        if mk:
+            month_counts[mk] = month_counts.get(mk, 0) + 1
+
+    month_options = [
+        {'value': m, 'label': month_label(m), 'count': month_counts.get(m, 0)}
+        for m in available_months
+    ]
 
     # Monthly income-vs-expense trend, across the FULL history regardless of
     # any month filter, so the trend chart always shows the complete picture.
@@ -276,7 +285,8 @@ def index():
         selected_month_label=selected_month_label,
         trend_labels=trend_labels,
         trend_income=trend_income,
-        trend_expenses=trend_expenses
+        trend_expenses=trend_expenses,
+        all_transactions_count=len(all_transactions)
     )
 
 @app.route('/insights', methods=['POST'])
@@ -416,6 +426,36 @@ def delete(transaction_id):
     month = request.form.get('month', 'all')
     if month and month != 'all':
         return redirect('/?month=' + month)
+    return redirect('/')
+
+@app.route('/reset', methods=['POST'])
+def reset_transactions():
+    if 'user_id' not in session:
+        return redirect('/login')
+
+    current_user_id = session['user_id']
+    scope = request.form.get('scope', '')
+    month = (request.form.get('month') or '').strip()
+
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        if scope == 'month' and re.match(r'^\d{4}-\d{2}$', month):
+            cur.execute(
+                "DELETE FROM transactions WHERE user_id = %s AND LEFT(date, 7) = %s",
+                (current_user_id, month)
+            )
+        elif scope == 'all':
+            cur.execute(
+                "DELETE FROM transactions WHERE user_id = %s",
+                (current_user_id,)
+            )
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print("Reset failed:", e)
+
     return redirect('/')
 
 # ============================================================================
